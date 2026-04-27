@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cyberpunk Stock Prediction</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        cyber: {
+                            bg: '#0a0a0f',
+                            panel: 'rgba(10, 10, 20, 0.65)',
+                            blue: '#00f2ff',
+                            blueGlow: 'rgba(0, 242, 255, 0.4)',
+                            amber: '#ffb300',
+                            amberGlow: 'rgba(255, 179, 0, 0.4)',
+                            red: '#ff2a2a',
+                            green: '#00ff66'
+                        }
+                    },
+                    fontFamily: {
+                        mono: ['"Share Tech Mono"', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #0a0a0f;
+            background-image: 
+                linear-gradient(rgba(0, 242, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 242, 255, 0.03) 1px, transparent 1px);
+            background-size: 30px 30px;
+            color: #e0e0e0;
+            font-family: 'Share Tech Mono', monospace;
+            overflow-x: hidden;
+        }
+
+        .glass-panel {
+            background: rgba(15, 15, 25, 0.5);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(0, 242, 255, 0.2);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5), inset 0 0 20px rgba(0, 242, 255, 0.05);
+            position: relative;
+        }
+        
+        .glass-panel::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0;
+            width: 10px; height: 10px;
+            border-top: 2px solid #00f2ff;
+            border-left: 2px solid #00f2ff;
+        }
+        .glass-panel::after {
+            content: '';
+            position: absolute;
+            bottom: 0; right: 0;
+            width: 10px; height: 10px;
+            border-bottom: 2px solid #00f2ff;
+            border-right: 2px solid #00f2ff;
+        }
+
+        .glow-text-blue {
+            text-shadow: 0 0 8px rgba(0, 242, 255, 0.6);
+        }
+        
+        .glow-text-amber {
+            text-shadow: 0 0 8px rgba(255, 179, 0, 0.6);
+        }
+
+        .glow-text-green {
+            text-shadow: 0 0 8px rgba(0, 255, 102, 0.6);
+        }
+
+        .cyber-button {
+            background: linear-gradient(45deg, transparent 5%, rgba(0, 242, 255, 0.1) 5%);
+            border: 1px solid #00f2ff;
+            color: #00f2ff;
+            box-shadow: 0 0 10px rgba(0, 242, 255, 0.2), inset 0 0 10px rgba(0, 242, 255, 0.1);
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .cyber-button:hover {
+            background: rgba(0, 242, 255, 0.2);
+            box-shadow: 0 0 20px rgba(0, 242, 255, 0.6), inset 0 0 15px rgba(0, 242, 255, 0.4);
+            text-shadow: 0 0 5px #fff;
+        }
+
+        .cyber-input {
+            background: rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(0, 242, 255, 0.3);
+            color: #00f2ff;
+            outline: none;
+            transition: all 0.3s;
+        }
+        
+        .cyber-input:focus {
+            border-color: #00f2ff;
+            box-shadow: 0 0 15px rgba(0, 242, 255, 0.3);
+        }
+        
+        /* Scanline animation */
+        .scanline {
+            width: 100%;
+            height: 100px;
+            z-index: 9999;
+            position: absolute;
+            pointer-events: none;
+            background: linear-gradient(0deg, rgba(0,0,0,0) 0%, rgba(0,242,255,0.1) 50%, rgba(0,0,0,0) 100%);
+            opacity: 0.1;
+            animation: scanline 8s linear infinite;
+        }
+        
+        @keyframes scanline {
+            0% { top: -100px; }
+            100% { top: 100%; }
+        }
+
+        .status-dot {
+            height: 8px;
+            width: 8px;
+            background-color: #00ff66;
+            border-radius: 50%;
+            display: inline-block;
+            box-shadow: 0 0 8px #00ff66;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.5); opacity: 0.5; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0a0a0f; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(0, 242, 255, 0.3); 
+            border: 1px solid #00f2ff;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(0, 242, 255, 0.6); 
+        }
+        /* Toast Notifications */
+        #toast-container {
+            position: fixed;
+            top: 1.5rem;
+            right: 1.5rem;
+            z-index: 99999;
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+        .toast {
+            padding: 0.8rem 1.2rem;
+            border-left: 3px solid;
+            font-size: 0.8rem;
+            backdrop-filter: blur(12px);
+            max-width: 320px;
+            animation: toastIn 0.4s ease;
+        }
+        .toast-error {
+            background: rgba(255, 30, 30, 0.15);
+            border-color: #ff2a2a;
+            color: #ff6b6b;
+            box-shadow: 0 0 20px rgba(255, 42, 42, 0.3);
+        }
+        .toast-success {
+            background: rgba(0, 255, 102, 0.1);
+            border-color: #00ff66;
+            color: #00ff66;
+            box-shadow: 0 0 20px rgba(0, 255, 102, 0.3);
+        }
+        @keyframes toastIn {
+            from { opacity: 0; transform: translateX(60px); }
+            to   { opacity: 1; transform: translateX(0); }
+        }
+
+        /* Drag & Drop zone */
+        .drop-zone-active {
+            border-color: #00f2ff !important;
+            background: rgba(0, 242, 255, 0.08) !important;
+            box-shadow: 0 0 30px rgba(0, 242, 255, 0.3), inset 0 0 20px rgba(0, 242, 255, 0.05);
+        }
+        
+        /* Footer */
+        footer {
+            border-top: 1px solid rgba(0, 242, 255, 0.1);
+            text-align: center;
+            padding: 0.75rem 1rem;
+            font-size: 0.7rem;
+            color: rgba(0, 242, 255, 0.4);
+            letter-spacing: 2px;
+        }
+        /* Scanning animation */
+        @keyframes scanColumns {
+            0%   { opacity: 0.2; transform: translateY(-4px); }
+            50%  { opacity: 1;   transform: translateY(4px); }
+            100% { opacity: 0.2; transform: translateY(-4px); }
+        }
+        .scanning span {
+            display: inline-block;
+            animation: scanColumns 1.2s ease-in-out infinite;
+        }
+        .scanning span:nth-child(2) { animation-delay: 0.2s; }
+        .scanning span:nth-child(3) { animation-delay: 0.4s; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col font-mono relative">
+    <!-- Toast container -->
+    <div id="toast-container"></div>
+    <div class="scanline"></div>
+
+    <!-- Header -->
+    <header class="glass-panel m-4 p-4 flex justify-between items-center z-10 relative overflow-hidden">
+        <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-cyber-blue to-transparent opacity-50"></div>
+        <div>
+            <h1 class="text-3xl font-bold text-cyber-blue glow-text-blue uppercase tracking-wider flex items-center gap-3">
+                <i data-lucide="cpu" class="w-8 h-8"></i>
+                Universal Stock Predictor: ML vs DL
+            </h1>
+            <p class="text-sm text-cyber-amber glow-text-amber mt-1 flex items-center gap-2">
+                <i data-lucide="map-pin" class="w-4 h-4"></i>
+                MVJCE Bangalore | Dept of CSE
+            </p>
+        </div>
+        <div class="text-right border-l border-cyber-blue/30 pl-4">
+            <div class="mt-2 flex items-center justify-end gap-2 text-xs">
+                <span class="status-dot"></span>
+                <span id="system-status" class="text-cyber-green glow-text-green">IDLE</span>
+            </div>
+        </div>
+    </header>
+
+    <div class="flex-1 flex flex-col lg:flex-row gap-4 p-4 pt-0 z-10">
+        
+        <!-- Sidebar -->
+        <aside class="w-full lg:w-1/4 flex flex-col gap-4">
+            <!-- Nav -->
+            <nav class="glass-panel p-4 flex flex-col gap-2">
+                <div class="text-xs text-cyber-blue/70 mb-2 border-b border-cyber-blue/30 pb-1">NAVIGATION MENU</div>
+                <button id="nav-btn-home" class="cyber-button py-2 px-4 flex items-center gap-3 w-full text-left" onclick="switchTab('home')">
+                    <i data-lucide="home" class="w-4 h-4"></i> DASHBOARD
+                </button>
+                <button id="nav-btn-dataset" class="flex py-2 px-4 items-center gap-3 w-full text-left text-gray-400 hover:text-cyber-blue transition-colors" onclick="switchTab('dataset')">
+                    <i data-lucide="database" class="w-4 h-4"></i> DATASET PREVIEW
+                </button>
+                <button id="nav-btn-training" class="flex py-2 px-4 items-center gap-3 w-full text-left text-gray-400 hover:text-cyber-blue transition-colors" onclick="switchTab('training')">
+                    <i data-lucide="users" class="w-4 h-4"></i> DEVELOPER CREDITS
+                </button>
+            </nav>
+
+            <!-- Predictor Input -->
+            <div class="glass-panel p-4 flex-1 flex flex-col">
+                <div class="flex items-center gap-2 text-cyber-amber glow-text-amber mb-4 border-b border-cyber-amber/30 pb-2">
+                    <i data-lucide="terminal" class="w-5 h-5"></i>
+                    <h2 class="text-lg">PREDICTOR INPUT</h2>
+                </div>
+                
+                <p class="text-xs text-gray-400 mb-4">Upload any CSV or Excel stock dataset. The AI will auto-detect price &amp; date columns and dynamically train both models.</p>
+                
+                <div class="flex-1 flex flex-col gap-4">
+                    <div id="drop-zone" class="relative flex flex-col items-center justify-center w-full h-40 border-2 border-dashed border-cyber-blue/30 cursor-pointer hover:bg-cyber-blue/5 transition-all duration-300" onclick="document.getElementById('file-upload').click()">
+                        <div class="flex flex-col items-center gap-2 pointer-events-none">
+                            <i data-lucide="upload-cloud" class="w-10 h-10 text-cyber-blue"></i>
+                            <span class="text-sm text-cyber-blue">DRAG & DROP or CLICK</span>
+                            <span class="text-xs text-gray-500">Supports .CSV and .XLSX</span>
+                            <span id="drop-filename" class="text-xs text-cyber-amber mt-1"></span>
+                        </div>
+                        <input id="file-upload" type="file" accept=".csv,.xlsx,.xls" class="hidden" />
+                    </div>
+                </div>
+                
+                <!-- Prediction Results -->
+                <div id="prediction-results" class="mt-4 p-3 bg-black/40 border border-cyber-blue/20 hidden">
+                    <div class="text-xs text-cyber-blue mb-2">PROJECTION RESULTS</div>
+                    <div class="flex justify-between items-center mb-1">
+                        <span class="text-sm text-gray-400">ML (LinReg):</span>
+                        <span id="res-ml" class="text-cyber-red font-bold">--</span>
+                    </div>
+                    <div class="flex justify-between items-center">
+                        <span class="text-sm text-gray-400">DL (LSTM):</span>
+                        <span id="res-dl" class="text-cyber-amber font-bold glow-text-amber">--</span>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content (Tabs) -->
+        <main class="w-full lg:w-3/4 relative">
+            
+            <!-- HOME TAB -->
+            <div id="view-home" class="flex flex-col gap-4 w-full transition-opacity duration-300">
+                <!-- Performance Cards -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- ML Card -->
+                    <div id="ml-card" class="glass-panel p-5 relative overflow-hidden transition-all duration-500">
+                        <div class="absolute top-0 right-0 p-2 opacity-20">
+                            <i data-lucide="bar-chart-2" class="w-16 h-16"></i>
+                        </div>
+                        <h3 class="text-cyber-blue text-lg mb-1">LINEAR REGRESSION</h3>
+                        <p class="text-xs text-gray-500 mb-4">Machine Learning Baseline</p>
+                        
+                        <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <p class="text-xs text-gray-400">RMSE SCORE</p>
+                            <p id="metric-ml-rmse" class="text-2xl font-bold text-cyber-red">--</p>
+                        </div>
+                        <div>
+                            <p class="text-xs text-gray-400">ACCURACY (R²)</p>
+                            <p id="metric-ml-r2" class="text-2xl font-bold text-gray-300">--</p>
+                        </div>
+                    </div>
+                    </div>
+
+                    <!-- DL Card -->
+                    <div id="dl-card" class="glass-panel p-5 relative overflow-hidden transition-all duration-500">
+                        <div class="absolute top-0 right-0 p-2 opacity-20">
+                            <i data-lucide="network" class="w-16 h-16"></i>
+                        </div>
+                        <h3 class="text-cyber-amber glow-text-amber text-lg mb-1">LSTM NETWORK</h3>
+                        <p class="text-xs text-gray-500 mb-4">Deep Learning Architecture</p>
+                        
+                        <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <p class="text-xs text-gray-400">RMSE SCORE</p>
+                            <p id="metric-dl-rmse" class="text-2xl font-bold text-cyber-amber glow-text-amber">--</p>
+                        </div>
+                        <div>
+                            <p class="text-xs text-gray-400">ACCURACY (R²)</p>
+                            <p id="metric-dl-accuracy" class="text-2xl font-bold text-cyber-green glow-text-green">--</p>
+                        </div>
+                    </div>
+                    </div>
+                </div>
+
+                <!-- Main Chart Area -->
+                <div class="glass-panel p-4 flex-1 flex flex-col relative min-h-[400px]">
+                    <div class="flex justify-between items-center mb-4">
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="line-chart" class="w-5 h-5 text-cyber-blue"></i>
+                            <h2 class="text-lg text-cyber-blue">HOLOGRAPHIC TIME-SERIES ANALYSIS</h2>
+                        </div>
+                        <div class="flex gap-4 text-xs">
+                            <div class="flex items-center gap-1"><div class="w-3 h-3 bg-cyber-blue"></div> ACTUAL</div>
+                            <div class="flex items-center gap-1"><div class="w-3 h-3 border border-cyber-red"></div> ML PRED</div>
+                            <div class="flex items-center gap-1"><div class="w-3 h-3 bg-cyber-amber"></div> DL PRED</div>
+                        </div>
+                    </div>
+                    
+                    <div class="flex-1 w-full h-full relative min-h-[400px]">
+                        <canvas id="stockChart"></canvas>
+                    </div>
+                    
+                    <div class="absolute bottom-2 left-2 text-[10px] text-cyber-blue/50">SYS.COORD: 34.5X.99</div>
+                    <div class="absolute bottom-2 right-2 text-[10px] text-cyber-blue/50">RENDER.ENGINE: ACTIVE</div>
+                </div>
+            </div>
+
+            <!-- DATASET TAB -->
+            <div id="view-dataset" class="hidden flex-col gap-4 w-full h-full">
+                <div class="glass-panel p-6 flex flex-col h-full">
+                    <div class="flex items-center gap-2 mb-4">
+                        <i data-lucide="database" class="w-6 h-6 text-cyber-blue"></i>
+                        <h2 class="text-xl text-cyber-blue">DATASET VIEWER</h2>
+                    </div>
+                    <p class="text-sm text-gray-400 mb-4">
+                        Showing the last 50 test-set rows. Price column auto-detected: 
+                        <span id="detected-col" class="text-cyber-amber font-bold">--</span>
+                    </p>
+                    
+                    <div class="flex-1 overflow-auto border border-cyber-blue/20 custom-scrollbar">
+                        <table class="w-full text-left text-sm text-gray-300">
+                            <thead id="dataset-table-head" class="text-xs uppercase bg-cyber-blue/10 text-cyber-blue sticky top-0">
+                                <tr>
+                                    <th class="px-4 py-3">Date</th>
+                                    <th class="px-4 py-3">Actual Price</th>
+                                    <th class="px-4 py-3">ML Prediction</th>
+                                    <th class="px-4 py-3">DL Prediction</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dataset-table-body" class="divide-y divide-cyber-blue/10">
+                                <tr><td colspan="4" class="px-4 py-4 text-center text-gray-500">Upload a dataset to preview data.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CREDITS TAB -->
+            <div id="view-training" class="hidden flex-col gap-4 w-full h-full">
+                <div class="glass-panel p-6">
+                    <div class="flex items-center gap-2 mb-6 border-b border-cyber-blue/30 pb-4">
+                        <i data-lucide="users" class="w-8 h-8 text-cyber-blue"></i>
+                        <h2 class="text-2xl text-cyber-blue">SYSTEM OPERATORS & DEVELOPERS</h2>
+                    </div>
+                    
+                    <div class="bg-black/40 border border-cyber-blue/30 p-6 rounded-sm text-center">
+                        <h3 class="text-cyber-amber glow-text-amber text-xl mb-4">MVJCE Bangalore | Dept of CSE</h3>
+                        <p class="text-sm text-gray-400 mb-8">Stock Market Prediction using Machine Learning and Deep Learning architectures.</p>
+                        
+                        <div class="grid grid-cols-2 gap-6 text-lg font-mono">
+                            <div class="p-4 border border-cyber-blue/20 bg-cyber-blue/5 hover:bg-cyber-blue/10 transition">
+                                <span class="text-cyber-blue glow-text-blue">Nadeem</span>
+                            </div>
+                            <div class="p-4 border border-cyber-blue/20 bg-cyber-blue/5 hover:bg-cyber-blue/10 transition">
+                                <span class="text-cyber-blue glow-text-blue">Rahil</span>
+                            </div>
+                            <div class="p-4 border border-cyber-blue/20 bg-cyber-blue/5 hover:bg-cyber-blue/10 transition">
+                                <span class="text-cyber-blue glow-text-blue">Mohan V</span>
+                            </div>
+                            <div class="p-4 border border-cyber-blue/20 bg-cyber-blue/5 hover:bg-cyber-blue/10 transition">
+                                <span class="text-cyber-blue glow-text-blue">Mohan Gowda</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <script>
+        // Initialize Icons
+        lucide.createIcons();
+
+        // Chart Instance
+        let stockChart = null;
+
+        // Initialize Chart.js
+        function initChart(data) {
+            const ctx = document.getElementById('stockChart').getContext('2d');
+            
+            // Extract data
+            const labels = data.map(d => d.date);
+            const actual = data.map(d => d.actual);
+            const mlPred = data.map(d => d.ml_pred);
+            const dlPred = data.map(d => d.dl_pred);
+
+            // Cyberpunk Grid Lines
+            Chart.defaults.color = 'rgba(255, 255, 255, 0.5)';
+            Chart.defaults.font.family = '"Share Tech Mono", monospace';
+
+            stockChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'Actual Price',
+                            data: actual,
+                            borderColor: '#00f2ff',
+                            backgroundColor: 'rgba(0, 242, 255, 0.1)',
+                            borderWidth: 2,
+                            pointRadius: 0,
+                            pointHoverRadius: 5,
+                            fill: true,
+                            tension: 0.1
+                        },
+                        {
+                            label: 'ML Prediction (LinReg)',
+                            data: mlPred,
+                            borderColor: '#ff2a2a',
+                            borderWidth: 2,
+                            borderDash: [5, 5],
+                            pointRadius: 0,
+                            pointHoverRadius: 5,
+                            fill: false,
+                            tension: 0.1
+                        },
+                        {
+                            label: 'DL Prediction (LSTM)',
+                            data: dlPred,
+                            borderColor: '#ffb300',
+                            borderWidth: 3,
+                            pointRadius: 0,
+                            pointHoverRadius: 5,
+                            fill: false,
+                            tension: 0.1,
+                            shadowColor: 'rgba(255, 179, 0, 0.8)',
+                            shadowBlur: 10
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false,
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(10, 10, 15, 0.9)',
+                            titleColor: '#00f2ff',
+                            bodyColor: '#e0e0e0',
+                            borderColor: '#00f2ff',
+                            borderWidth: 1,
+                            padding: 10,
+                            boxPadding: 5
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: {
+                                color: 'rgba(0, 242, 255, 0.1)',
+                                drawBorder: false
+                            },
+                            ticks: {
+                                maxTicksLimit: 10,
+                                color: 'rgba(0, 242, 255, 0.7)'
+                            }
+                        },
+                        y: {
+                            grid: {
+                                color: 'rgba(0, 242, 255, 0.1)',
+                                drawBorder: false
+                            },
+                            ticks: {
+                                color: 'rgba(0, 242, 255, 0.7)',
+                                callback: function(value) {
+                                    return '$' + value;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Unified file processing function (used by both drag-drop and input)
+        async function processFile(file) {
+            if (!file) return;
+
+            // Show SCANNING COLUMNS animation
+            document.getElementById('system-status').innerHTML =
+                '<span class="scanning"><span>SCANNING</span> <span>COLUMNS</span><span>...</span></span>';
+            document.getElementById('system-status').className = 'text-cyber-blue glow-text-blue';
+            document.querySelector('.status-dot').style.backgroundColor = '#00f2ff';
+            document.querySelector('.status-dot').style.boxShadow = '0 0 8px #00f2ff';
+
+            // Brief pause so the animation is visible, then switch to TRAINING
+            await new Promise(r => setTimeout(r, 1200));
+
+            document.getElementById('system-status').textContent = 'TRAINING MODELS...';
+            document.getElementById('system-status').className = 'text-cyber-amber glow-text-amber animate-pulse';
+            document.querySelector('.status-dot').style.backgroundColor = '#ffb300';
+            document.querySelector('.status-dot').style.boxShadow = '0 0 8px #ffb300';
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const response = await fetch('/api/upload-and-predict', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                if (!response.ok) {
+                    const err = await response.json();
+                    throw new Error(err.error || 'Unknown server error');
+                }
+                
+                const data = await response.json();
+                
+                // Format Data for Chart
+                const priceCol = data.price_col || 'Close';
+                const chartData = data.dates.map((date, i) => ({
+                    date:    date,
+                    actual:  data.actual[i],
+                    ml_pred: data.ml_preds[i],
+                    dl_pred: data.dl_preds[i]
+                }));
+
+                // Update detected column badge
+                document.getElementById('detected-col').textContent = priceCol;
+
+                // Render Chart
+                if(stockChart) { stockChart.destroy(); }
+                initChart(chartData);
+
+                // Update Metric Cards
+                document.getElementById('metric-ml-rmse').textContent = data.metrics.ml_rmse.toFixed(4);
+                document.getElementById('metric-dl-rmse').textContent = data.metrics.dl_rmse.toFixed(4);
+                document.getElementById('metric-ml-r2').textContent   = (data.metrics.ml_accuracy || 0).toFixed(2) + '%';
+                document.getElementById('metric-dl-accuracy').textContent = (data.metrics.dl_accuracy || 0).toFixed(2) + '%';
+
+                // Highlight winner (lower RMSE is better)
+                if(data.metrics.dl_rmse < data.metrics.ml_rmse) {
+                    document.getElementById('dl-card').classList.add('border-cyber-green', 'shadow-[0_0_15px_rgba(0,255,102,0.3)]');
+                    document.getElementById('ml-card').classList.remove('border-cyber-green', 'shadow-[0_0_15px_rgba(0,255,102,0.3)]');
+                } else {
+                    document.getElementById('ml-card').classList.add('border-cyber-green', 'shadow-[0_0_15px_rgba(0,255,102,0.3)]');
+                    document.getElementById('dl-card').classList.remove('border-cyber-green', 'shadow-[0_0_15px_rgba(0,255,102,0.3)]');
+                }
+
+                // Populate Dataset Preview Table (most recent 50 rows)
+                const thead = document.getElementById('dataset-table-head');
+                thead.innerHTML = `<tr>
+                    <th class="px-4 py-3">Date</th>
+                    <th class="px-4 py-3">${priceCol} (Actual)</th>
+                    <th class="px-4 py-3">ML Prediction</th>
+                    <th class="px-4 py-3">DL Prediction</th>
+                </tr>`;
+
+                const tbody = document.getElementById('dataset-table-body');
+                tbody.innerHTML = '';
+                chartData.slice(-50).reverse().forEach(row => {
+                    tbody.innerHTML += `
+                        <tr class="hover:bg-cyber-blue/5">
+                            <td class="px-4 py-2 border-b border-cyber-blue/10">${row.date}</td>
+                            <td class="px-4 py-2 border-b border-cyber-blue/10 font-bold">$${row.actual.toFixed(2)}</td>
+                            <td class="px-4 py-2 border-b border-cyber-blue/10 text-cyber-red">$${row.ml_pred.toFixed(2)}</td>
+                            <td class="px-4 py-2 border-b border-cyber-blue/10 text-cyber-amber">$${row.dl_pred.toFixed(2)}</td>
+                        </tr>
+                    `;
+                });
+
+                // Update Status
+                document.getElementById('system-status').textContent = 'MODEL OPTIMIZED';
+                document.getElementById('system-status').className = 'text-cyber-green glow-text-green';
+                document.querySelector('.status-dot').style.backgroundColor = '#00ff66';
+                document.querySelector('.status-dot').style.boxShadow = '0 0 8px #00ff66';
+                showToast('✓ Model Optimized — Predictions rendered.', 'success');
+                
+            } catch (error) {
+                showToast('⚠ ' + error.message, 'error');
+                console.error(error);
+                document.getElementById('system-status').textContent = 'SYSTEM ERROR';
+                document.getElementById('system-status').className = 'text-cyber-red glow-text-red';
+                document.querySelector('.status-dot').style.backgroundColor = '#ff2a2a';
+                document.querySelector('.status-dot').style.boxShadow = '0 0 8px #ff2a2a';
+            }
+        }
+
+        // File input change → delegates to processFile
+        document.getElementById('file-upload').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                document.getElementById('drop-filename').textContent = file.name;
+                processFile(file);
+            }
+        });
+
+        // --- Toast Notification ---
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = `toast toast-${type}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => toast.remove(), 4500);
+        }
+
+        // --- Drag & Drop ---
+        const dropZone = document.getElementById('drop-zone');
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('drop-zone-active');
+        });
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('drop-zone-active');
+        });
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drop-zone-active');
+            const file = e.dataTransfer.files[0];
+            if (file) {
+                document.getElementById('drop-filename').textContent = file.name;
+                processFile(file);
+            }
+        });
+
+        // Tab Navigation Logic
+        function switchTab(tabName) {
+            // Hide all views
+            document.getElementById('view-home').classList.add('hidden');
+            document.getElementById('view-home').classList.remove('flex');
+            
+            document.getElementById('view-dataset').classList.add('hidden');
+            document.getElementById('view-dataset').classList.remove('flex');
+            
+            document.getElementById('view-training').classList.add('hidden');
+            document.getElementById('view-training').classList.remove('flex');
+            
+            // Reset button styles
+            const btns = ['home', 'dataset', 'training'];
+            btns.forEach(b => {
+                const btn = document.getElementById('nav-btn-' + b);
+                btn.className = "flex py-2 px-4 items-center gap-3 w-full text-left text-gray-400 hover:text-cyber-blue transition-colors";
+            });
+
+            // Show selected view and highlight button
+            const activeView = document.getElementById('view-' + tabName);
+            activeView.classList.remove('hidden');
+            activeView.classList.add('flex');
+            
+            const activeBtn = document.getElementById('nav-btn-' + tabName);
+            activeBtn.className = "cyber-button py-2 px-4 flex items-center gap-3 w-full text-left";
+            
+            // Re-render chart if switching back to home to fix potential canvas sizing issues
+            if (tabName === 'home' && stockChart) {
+                stockChart.resize();
+            }
+        }
+
+    </script>
+
+    <footer>MVJCE BANGALORE &nbsp;|&nbsp; DEPT. OF CSE &nbsp;|&nbsp; GROUP: NADEEM &middot; RAHIL &middot; MOHAN V &middot; MOHAN GOWDA</footer>
+
+</body>
+</html>
